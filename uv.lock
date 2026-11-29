@@ -349,7 +349,7 @@ requires-dist = [
     { name = "polars", specifier = ">=1.44.2" },
     { name = "pyarrow", specifier = ">=25.0.1" },
     { name = "pyinaturalist", specifier = ">=1.0.0.dev3" },
-    { name = "pyinaturalist-convert", git = "https://github.com/pyinat/pyinaturalist-convert.git?rev=b4c55439686f3cd0aabbe91034cc2497cd3f060a" },
+    { name = "pyinaturalist-convert", specifier = ">=0.10.0.dev0" },
     { name = "sqlalchemy", specifier = ">=2.0.52" },
     { name = "xmltodict", specifier = ">=1.0.4" },
 ]
@@ -998,12 +998,16 @@ wheels = [
 
 [[package]]
 name = "pyinaturalist-convert"
-version = "0.9.2"
-source = { git = "https://github.com/pyinat/pyinaturalist-convert.git?rev=b4c55439686f3cd0aabbe91034cc2497cd3f060a#b4c55439686f3cd0aabbe91034cc2497cd3f060a" }
+version = "0.10.0.dev0"
+source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "flatten-dict" },
     { name = "pyinaturalist" },
     { name = "tablib" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/50/cb/7848a4d1a7fcd82823c2b2b62d6d17a8b6bb05fcfe4c9344a1904d687e47/pyinaturalist_convert-0.10.0.dev0.tar.gz", hash = "sha256:085beeb877e3438312496bd64daaaeb35f99cafba1a13875fb05ae5c1d88c62e", size = 55711, upload-time = "2026-11-28T23:32:18.413Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/09/f6/aef91a973bbcf1d86cc384fb2fb1b1c28a97dcdb1153570cb69c584a7349/pyinaturalist_convert-0.10.0.dev0-py3-none-any.whl", hash = "sha256:9204d943fe350a19e0c58ceb79dbe9f30f658e57d50b3774d2e7df03360d446c", size = 68811, upload-time = "2026-11-28T23:32:16.842Z" },
 ]
 
 [[package]]
