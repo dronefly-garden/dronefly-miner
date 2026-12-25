@@ -7,6 +7,7 @@
         "../dronefly-core",
         "../dronefly-discord",
         "../dronefly-doc",
-        "../dronefly-miner"
+        "../dronefly-miner",
+        "../Red-DiscordBot"
     ]
 }
