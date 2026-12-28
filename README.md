@@ -29,6 +29,8 @@ API rate limits.
 ```
 uvx dronefly-miner build
 ```
+   (From a Dronefly workspace checkout with the unreleased 0.7 code, run it in the shared
+   virtualenv instead: `../dronefly/setup.sh miner build`.)
 
 Confirm that the build is successful and restart the bot to
 test autocompletion with `/taxon show`. Upon first use, the
