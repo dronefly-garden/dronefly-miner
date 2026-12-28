@@ -1,5 +1,8 @@
 # Dronefly Miner
 
+Part of the [Dronefly Project](https://github.com/dronefly-garden), developed and
+maintained by the Dronefly Project team.
+
 This library supports fast local taxon name searches against
 a database built from iNaturalist DWC-A exports using
 [pyinaturalist-convert](https://github.com/pyinat/pyinaturalist-convert).
@@ -18,7 +21,7 @@ API rate limits.
         - ~28 GB iNaturalist DWC-A observations
         - ~660 MB iNaturalist DWC-A taxonomy
         - ~770 MB database built from those files
-- A build takes under a half hour on the developer's system:
+- A build takes under a half hour on a development machine:
     - *System:* Ryzen 7 255, 32GB ram, and nvme ssd
     - *Network:* 1Gbps residential FTH
 
