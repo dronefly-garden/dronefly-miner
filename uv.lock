@@ -476,7 +476,7 @@ wheels = [
 
 [[package]]
 name = "dronefly-miner"
-version = "0.7.0.dev1"
+version = "0.7.0.dev2"
 source = { editable = "." }
 dependencies = [
     { name = "alembic" },
