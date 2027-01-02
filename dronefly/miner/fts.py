@@ -32,6 +32,8 @@ from pyinaturalist_convert.download import (
     count_lines,
 )
 
+from dronefly.miner.cpu import check_cpu_support
+
 USER_DATA_PATH = Path(user_data_dir("dronefly-miner"))
 DB_PATH = USER_DATA_PATH / "taxa.db"
 DWCA_TAXON_ZIP = USER_DATA_PATH / "inaturalist-taxonomy.dwca.zip"
@@ -163,6 +165,9 @@ def load_fts_data(languages: Union[str, list[str]] = "all"):
                 sidecar.unlink()
 
     enable_logging()
+    # Before anything is downloaded: Polars only warns about an unsupported CPU
+    # at import and would crash after the ~31 GB of archives are on disk.
+    check_cpu_support()
     DWCA_TAXON_ZIP.parent.mkdir(parents=True, exist_ok=True)
 
     taxon_up_to_date = check_download(

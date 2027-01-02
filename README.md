@@ -24,6 +24,11 @@ API rate limits.
 - A build takes under a half hour on a development machine:
     - *System:* Ryzen 7 255, 32GB ram, and nvme ssd
     - *Network:* 1Gbps residential FTH
+- A CPU that can run Polars' default runtime (`polars-runtime-32`), which needs AVX2 and
+  friends. `dronefly-miner build` checks this before downloading anything and stops with
+  the missing features listed, rather than failing part way through a build. On a host
+  without them, install Polars' compatibility runtime instead (`polars[rtcompat]`), or
+  build the database on another machine and copy `taxa.db` across.
 
 ## Build the database
 
