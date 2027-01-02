@@ -54,17 +54,20 @@ database exists.
 
 Dronefly bot runs from the `redbot` account. Dronefly-miner
 builds run on the same account daily at 1 am local time at
-reduced priority to minimize impact on other processes:
+reduced priority (`Nice=19`) to minimize impact on other processes.
+The Dronefly fleet runs them from a systemd timer, whose units live in
+`dronefly-bots/systemd/`:
 
 ```sh
-$ cat > ~/bin/dronefly-miner.sh
-#!/bin/bash
-cd /home/redbot/dronefly-miner
-/home/synrg/.local/bin/uv run dronefly-miner build > /home/redbot/.local/share/dronefly-miner/build.log 2>&1
-$ chmod a+rx ~/bin/dronefly-miner.sh
-$ crontab -e
-… *edit to match below*
-$ crontab -l
-# m h dom mon dow   command
-  0 1   *   *   *   /bin/nice -n 19 /home/redbot/bin/dronefly-miner.sh
+$ sudo cp /home/redbot/dronefly-bots/systemd/dronefly-miner.service \
+          /home/redbot/dronefly-bots/systemd/dronefly-miner.timer /etc/systemd/system/
+$ sudo systemctl daemon-reload
+$ sudo systemctl enable --now dronefly-miner.timer
+$ systemctl list-timers dronefly-miner.timer
 ```
+
+The unit runs `uv run --directory /home/redbot/dronefly-monorepo dronefly-miner build`
+and logs to the journal (`journalctl -u dronefly-miner`) instead of a `build.log`. A
+standalone host without the fleet checkout can run `scripts/dronefly-miner.sh` from cron
+instead (set `DRONEFLY_MONOREPO` if the monorepo is not at `~/dronefly-monorepo`; it also
+copies the master DB over any `taxa-<Instance>.db` copies).
