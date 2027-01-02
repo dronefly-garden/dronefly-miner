@@ -26,9 +26,11 @@ API rate limits.
     - *Network:* 1Gbps residential FTH
 - A CPU that can run Polars' default runtime (`polars-runtime-32`), which needs AVX2 and
   friends. `dronefly-miner build` checks this before downloading anything and stops with
-  the missing features listed, rather than failing part way through a build. On a host
-  without them, install Polars' compatibility runtime instead (`polars[rtcompat]`), or
-  build the database on another machine and copy `taxa.db` across.
+  the missing features listed, rather than failing part way through a build. The check
+  asks in a child process: on an unsupported CPU, importing Polars can itself die on an
+  illegal instruction. On a host without the features, install Polars' compatibility
+  runtime instead (`polars[rtcompat]`), or build the database on another machine and copy
+  `taxa.db` across.
 
 ## Build the database
 

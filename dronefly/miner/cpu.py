@@ -1,28 +1,40 @@
 """Check that this host's CPU can run the Polars runtime the miner loads.
 
 Polars ships several builds of its Rust runtime, and the default one
-(``polars-runtime-32``) needs AVX2 and friends. On a CPU without those
-features Polars only *warns* when it is imported, and then dies on an illegal
-instruction part way through a build - which for ``dronefly-miner build`` is
-after ~31 GB of DWC-A archives have been downloaded (an `atutuwej` standby
-failed exactly that way on 2027-01-02). So the check runs before any download
-and fails with what is missing and how to fix it.
+(``polars-runtime-32``) needs AVX2 and friends. On a CPU without those features the
+runtime dies on an illegal instruction - possibly *while it is being imported*, which is
+how ``dronefly-miner build`` died on the ``atutuwej`` standby on 2027-01-02, after it had
+downloaded ~31 GB of DWC-A archives. So the check runs before any download, and it
+**never imports Polars in this process**: unless Polars is already loaded, a child
+interpreter does the import and this process reads its exit status and the warning
+Polars prints before it goes down.
 """
 
 from __future__ import annotations
 
+import contextlib
+import importlib.util
 import os
 import re
+import subprocess  # nosec B404 - fixed argv: sys.executable and a constant snippet
 import sys
-import warnings
-from typing import Dict, List, Optional
+from typing import Dict, List, Optional, Tuple
 
 #: Environment variable Polars uses to bypass its own CPU check.
 SKIP_ENV = "POLARS_SKIP_CPU_CHECK"
 
-#: Installed package that provides the runtime actually loaded, e.g.
-#: ``_polars_runtime_32`` (or ``_polars_runtime_compat`` with ``polars[rtcompat]``).
+#: Installed packages that provide Polars' runtime, in the order Polars tries them.
+RUNTIME_PACKAGES = (
+    "_polars_runtime_compat",
+    "_polars_runtime_64",
+    "_polars_runtime_32",
+)
+
+#: Name prefix of a Polars runtime package once it is loaded in this process.
 RUNTIME_PREFIX = "_polars_runtime_"
+
+#: What the probe runs in the child: importing the runtime is the failing operation.
+PROBE_CODE = "import polars"
 
 #: Polars' wording when the loaded runtime wants CPU features this host lacks.
 UNSUPPORTED_MARKER = "Missing required CPU features"
@@ -30,20 +42,65 @@ UNSUPPORTED_MARKER = "Missing required CPU features"
 #: Where that warning lists the missing features, when it names them.
 MISSING_LINE = r"required CPU features were not detected:\s*\n\s*(.+)"
 
+PROBE_TIMEOUT = 120
+
 
 class UnsupportedCPUError(RuntimeError):
     """The installed Polars runtime needs CPU features this host lacks."""
 
 
-def _import_polars_warnings() -> Optional[List[str]]:
-    """Import Polars, returning the warnings it emitted (None if Polars is absent)."""
-    with warnings.catch_warnings(record=True) as caught:
-        warnings.simplefilter("always")
-        try:
-            import polars  # noqa: F401
-        except ImportError:
-            return None
-    return [str(warning.message) for warning in caught]
+def _no_core_dumps() -> None:
+    """Keep a crashing probe from leaving a core file (POSIX only)."""
+    try:
+        import resource
+    except ImportError:  # pragma: no cover - non-POSIX
+        return
+    with contextlib.suppress(OSError, ValueError):
+        resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
+
+
+def _features_from_text(text: str) -> Optional[List[str]]:
+    """Missing CPU features named in Polars' warning, if the text carries it."""
+    if UNSUPPORTED_MARKER not in text:
+        return None
+    match = re.search(MISSING_LINE, text)
+    if not match:
+        return []  # Polars says unsupported, but named no features
+    return [feature.strip() for feature in match.group(1).split(",") if feature.strip()]
+
+
+def _polars_loaded() -> bool:
+    """Is Polars already imported here (so its runtime already runs in this process)?"""
+    return "polars" in sys.modules
+
+
+def _polars_installed() -> bool:
+    """Is a Polars distribution installed in this interpreter's environment?"""
+    try:
+        return importlib.util.find_spec("polars") is not None
+    except (ImportError, ValueError):  # pragma: no cover - odd sys.path states
+        return False
+
+
+def _probe_polars(code: str = PROBE_CODE) -> Tuple[Optional[bool], Optional[List[str]]]:
+    """Import Polars in a child interpreter: (ok, features its warning named).
+
+    (None, None) when the probe could not be run at all.
+    """
+    preexec = _no_core_dumps if os.name == "posix" else None
+    try:
+        done = subprocess.run(  # nosec B603 - argv is ours, never user input
+            [sys.executable, "-c", code],
+            capture_output=True,
+            text=True,
+            timeout=PROBE_TIMEOUT,
+            preexec_fn=preexec,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None, None
+    if done.returncode == 0:
+        return True, None
+    return False, _features_from_text(done.stderr or "")
 
 
 def _active_runtime() -> Optional[str]:
@@ -88,36 +145,56 @@ def _supported_features() -> Optional[Dict[str, bool]]:
     return supported or None
 
 
-def _warned_features(messages: List[str]) -> Optional[List[str]]:
-    """Missing features named in a Polars import warning, if it warned."""
-    for message in messages:
-        if UNSUPPORTED_MARKER not in message:
+def _runtime_name() -> Optional[str]:
+    """Which Polars runtime this environment would load, without importing it."""
+    loaded = _active_runtime()
+    if loaded is not None:
+        return loaded
+    for name in RUNTIME_PACKAGES:
+        try:
+            if importlib.util.find_spec(name) is not None:
+                return name
+        except (ImportError, ValueError):
             continue
-        match = re.search(MISSING_LINE, message)
-        if not match:
-            return []  # Polars says unsupported, but named no features
-        return [f.strip() for f in match.group(1).split(",") if f.strip()]
     return None
 
 
-def missing_cpu_features() -> Optional[List[str]]:
-    """CPU features the loaded Polars runtime needs and this host lacks.
+def _polars_version() -> str:
+    """The installed Polars version, from its package metadata (no import)."""
+    try:
+        from importlib.metadata import PackageNotFoundError
+        from importlib.metadata import version
+    except ImportError:  # pragma: no cover
+        return "unknown"
+    try:
+        return version("polars")
+    except PackageNotFoundError:
+        return "unknown"
 
-    Returns None when there is nothing to report: the CPU is supported, or it
-    cannot be determined (so an unknown Polars release never fails a build).
-    An empty list means Polars reported a problem without naming the features.
+
+def missing_cpu_features() -> Optional[List[str]]:
+    """CPU features the installed Polars runtime needs and this host lacks.
+
+    Returns None when there is nothing to report: the CPU is supported, Polars is not
+    installed, or it cannot be determined (an unknown Polars build must not fail a
+    host that would work). An empty list means Polars reported a problem without
+    naming the features.
     """
     if os.environ.get(SKIP_ENV):
         return None
-    caught = _import_polars_warnings()
-    if caught is None:
+    if _polars_loaded():
+        # Its runtime is already running here, so it can be asked directly.
+        required = _required_features()
+        supported = _supported_features()
+        if not required or not supported:
+            return None
+        return [feature for feature in required if not supported.get(feature)] or None
+    if not _polars_installed():
         return None
-    required = _required_features()
-    supported = _supported_features()
-    if required and supported:
-        missing = [feature for feature in required if not supported.get(feature)]
-        return missing or None
-    return _warned_features(caught)
+    ok, named = _probe_polars()
+    if ok is None or ok:
+        return None
+    return [] if named is None else named
 
 
 def check_cpu_support() -> None:
@@ -125,13 +202,11 @@ def check_cpu_support() -> None:
     missing = missing_cpu_features()
     if missing is None:
         return
-    import polars
-
-    runtime = _active_runtime() or "polars runtime"
+    runtime = _runtime_name() or "polars runtime"
     features = ", ".join(missing) if missing else "not reported by Polars"
     raise UnsupportedCPUError(
         f"this CPU cannot run the installed Polars runtime "
-        f"({runtime}, polars {polars.__version__}).\n"
+        f"({runtime}, polars {_polars_version()}).\n"
         f"Missing CPU features: {features}\n"
         f"Polars would fail only after the build downloaded its archives, so the "
         f"build stops here.\n"
