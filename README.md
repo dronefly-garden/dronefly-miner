@@ -73,10 +73,11 @@ $ systemctl list-timers dronefly-miner.timer
 
 The unit runs `uv run --directory /home/redbot/dronefly-monorepo dronefly-miner build`
 and logs to the journal (`journalctl -u dronefly-miner`) instead of a `build.log`. Each
-bot instance reads its own copy of the database when one exists (`taxa-<Instance>.db`
-beside `taxa.db`, falling back to the master) and reloads it when the file changes, so
-the fleet's unit finishes with `ExecStartPost=/home/redbot/dronefly-bots/bin/refresh_taxa_db_copies`
-to refresh those copies from the new master. A standalone host without the fleet checkout
-can run `scripts/dronefly-miner.sh` from cron instead (set `DRONEFLY_MONOREPO` if the
-monorepo is not at `~/dronefly-monorepo`; it also copies the master DB over any
-`taxa-<Instance>.db` copies).
+bot instance that loads `inatcog` reads its own copy of the database when one exists
+(`taxa-<Instance>.db` beside `taxa.db`, falling back to the master) and reloads it when
+the file changes, so the fleet's unit finishes with
+`ExecStartPost=/home/redbot/dronefly-bots/bin/refresh_taxa_db_copies` to refresh those
+copies from the new master. A standalone host without the fleet checkout can run
+`scripts/dronefly-miner.sh` from cron instead (set `DRONEFLY_MONOREPO` if the monorepo is
+not at `~/dronefly-monorepo`; it also copies the master DB over any `taxa-<Instance>.db`
+copies).
